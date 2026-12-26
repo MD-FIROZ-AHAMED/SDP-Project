@@ -1,32 +1,186 @@
 const searchInput = document.getElementById("search-input");
 const searchBtn = document.getElementById("search-btn");
 const notFound = document.getElementById("not-found");
-
+const apiError = document.getElementById("api-error");
 const drinksList = document.getElementById("drinks-list");
 const drinkCount = document.getElementById("drink-count");
+const clearGroupBtn = document.getElementById("clear-group");
+const detailsModal = document.getElementById("details-modal");
+const modalDetails = document.getElementById("modal-details");
+const closeModal = document.getElementById("close-modal");
+const cartProgress = document.querySelector(".cart-progress");
+const cartProgressFill = document.getElementById("cart-progress-fill");
+const cartColumnHeader = document.getElementById("cart-column-header");
+const toast = document.getElementById("toast");
+let toastTimer;
+let searchDebounceTimer;
+let latestRequestId = 0;
+let previouslyFocusedElement = null;
 const groupDrinks = [];
 
-const loadDrinks = () => {
-  fetch("https://www.thecocktaildb.com/api/json/v1/1/search.php?f=a")
-    .then((response) => response.json())
+const escapeHtml = (value) =>
+  String(value).replace(
+    /[&<>"']/g,
+    (character) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;",
+      })[character],
+  );
+
+const requestDrinks = (url, maxResults = null) => {
+  const requestId = ++latestRequestId;
+  notFound.classList.add("d-none");
+  apiError.classList.add("d-none");
+
+  return fetch(url)
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error(`Drink request failed with status ${response.status}`);
+      }
+      return response.json();
+    })
     .then((data) => {
-      displayDrinks(data.drinks.slice(0, 10));
+      if (requestId !== latestRequestId) return;
+
+      const drinks = data && Array.isArray(data.drinks) ? data.drinks : [];
+      drinklist.innerHTML = "";
+
+      if (drinks.length === 0) {
+        notFound.textContent = "Drink Not Found";
+        notFound.classList.remove("d-none");
+        return;
+      }
+
+      displayDrinks(maxResults === null ? drinks : drinks.slice(0, maxResults));
+    })
+    .catch((error) => {
+      if (requestId !== latestRequestId) return;
+
+      console.error("Unable to load drinks:", error);
+      apiError.textContent =
+        "Couldn't load drinks right now. Please check your connection and try again.";
+      apiError.classList.remove("d-none");
     });
 };
 
-const displayGroup = () => {
-  drinksList.innerHTML = "";
-
-  groupDrinks.forEach((drink) => {
-    const item = document.createElement("p");
-    item.innerText = drink;
-    drinksList.appendChild(item);
-  });
-
-  drinkCount.innerText = groupDrinks.length;
+const loadDrinks = () => {
+  return requestDrinks(
+    "https://www.thecocktaildb.com/api/json/v1/1/search.php?f=a",
+    10,
+  );
 };
 
-loadDrinks();
+const openDetailsModal = (drink, trigger) => {
+  previouslyFocusedElement = trigger;
+  const instructions = drink.strInstructions || "No instructions available.";
+
+  modalDetails.innerHTML = `
+    <h3 id="modal-title">${escapeHtml(drink.strDrink)}</h3>
+    <img src="${escapeHtml(drink.strDrinkThumb)}" alt="${escapeHtml(drink.strDrink)}">
+    <p><strong>Category:</strong> ${escapeHtml(drink.strCategory || "Not available")}</p>
+    <p><strong>Type:</strong> ${escapeHtml(drink.strAlcoholic || "Not available")}</p>
+    <p><strong>Glass:</strong> ${escapeHtml(drink.strGlass || "Not available")}</p>
+    <p><strong>Drink ID:</strong> ${escapeHtml(drink.idDrink || "Not available")}</p>
+    <p><strong>Instructions:</strong> ${escapeHtml(instructions)}</p>
+  `;
+  detailsModal.setAttribute("aria-hidden", "false");
+  document.body.classList.add("modal-open");
+  detailsModal.classList.remove("d-none");
+  closeModal.focus();
+};
+
+const closeDetailsModal = () => {
+  if (detailsModal.classList.contains("d-none")) return;
+
+  detailsModal.classList.add("d-none");
+  detailsModal.setAttribute("aria-hidden", "true");
+  document.body.classList.remove("modal-open");
+  if (previouslyFocusedElement && document.contains(previouslyFocusedElement)) {
+    previouslyFocusedElement.focus();
+  }
+  previouslyFocusedElement = null;
+};
+
+const displayGroup = () => {
+  const counts = {};
+  groupDrinks.forEach((drink) => {
+    if (!counts[drink.name]) {
+      counts[drink.name] = { quantity: 0, image: drink.image };
+    }
+    counts[drink.name].quantity += 1;
+  });
+
+  if (groupDrinks.length === 0) {
+    drinksList.innerHTML = `
+      <div class="cart-empty">
+        <span aria-hidden="true">+</span>
+        <p>No drinks added yet</p>
+      </div>
+    `;
+  } else {
+    drinksList.innerHTML = Object.entries(counts)
+      .map(
+        ([name, drink], index) => `
+          <div class="cart-item" data-drink="${escapeHtml(name)}">
+            <div class="cart-item-name">
+              <span class="cart-item-number">${index + 1}</span>
+              <img class="cart-item-thumb" src="${escapeHtml(drink.image)}" alt="${escapeHtml(name)}">
+              <span>${escapeHtml(name)}</span>
+            </div>
+            <div class="cart-item-actions">
+              <span class="cart-quantity">×${drink.quantity}</span>
+              <button class="remove-drink" type="button" aria-label="Remove ${escapeHtml(name)}" title="Remove">×</button>
+            </div>
+          </div>
+        `,
+      )
+      .join("");
+  }
+
+  drinkCount.innerText = groupDrinks.length;
+  cartProgress.setAttribute("aria-valuenow", groupDrinks.length);
+  cartProgressFill.style.width = `${(groupDrinks.length / 7) * 100}%`;
+  drinksList.classList.toggle("has-items", groupDrinks.length > 0);
+  cartColumnHeader.classList.toggle("d-none", groupDrinks.length === 0);
+  clearGroupBtn.disabled = groupDrinks.length === 0;
+};
+
+drinksList.addEventListener("click", (event) => {
+  const removeButton = event.target.closest(".remove-drink");
+  if (!removeButton) return;
+
+  const cartItem = removeButton.closest(".cart-item");
+  const drinkName = cartItem.dataset.drink;
+  let index = -1;
+  for (let i = groupDrinks.length - 1; i >= 0; i -= 1) {
+    if (groupDrinks[i].name === drinkName) {
+      index = i;
+      break;
+    }
+  }
+  if (index !== -1) {
+    groupDrinks.splice(index, 1);
+  }
+  displayGroup();
+});
+
+clearGroupBtn.addEventListener("click", () => {
+  groupDrinks.length = 0;
+  displayGroup();
+});
+
+const showToast = (message) => {
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.classList.remove("show");
+  }, 2000);
+};
 
 const drinklist = document.getElementById("drink-list");
 
@@ -34,14 +188,21 @@ const displayDrinks = (drinks) => {
   drinks.forEach((drink) => {
     const card = document.createElement("div");
     card.classList.add("drink-card");
+    const instructions = drink.strInstructions || "";
 
     card.innerHTML = `
-    <img src="${drink.strDrinkThumb}" alt="${drink.strDrink}">
-    <p><b>Name: ${drink.strDrink}</b></p>
-    <p>Category: ${drink.strCategory}</p>
-    <p>Instructions: ${drink.strInstructions.slice(0, 15)}...</p>
-    <button class="add-btn">Add to Group</button>
-    <button class="details-btn">Details</button>
+    <div class="drink-card-image">
+      <img src="${escapeHtml(drink.strDrinkThumb)}" alt="${escapeHtml(drink.strDrink)}">
+      <span class="category-badge">${escapeHtml(drink.strCategory)}</span>
+    </div>
+    <div class="drink-card-content">
+      <h3>${escapeHtml(drink.strDrink)}</h3>
+      <p>${escapeHtml(instructions.slice(0, 15))}...</p>
+    </div>
+    <div class="card-actions">
+      <button class="add-btn" type="button">Add to Group</button>
+      <button class="details-btn" type="button">Details</button>
+    </div>
     `;
 
     const addButton = card.querySelector(".add-btn");
@@ -51,24 +212,19 @@ const displayDrinks = (drinks) => {
         alert("You can only add up to 7 drinks to the group.");
         return;
       } else {
-        groupDrinks.push(drink.strDrink);
+        groupDrinks.push({
+          name: drink.strDrink,
+          image: drink.strDrinkThumb,
+        });
         displayGroup();
+        showToast(`${drink.strDrink} added to group`);
       }
     });
 
     const detailsButton = card.querySelector(".details-btn");
 
     detailsButton.addEventListener("click", () => {
-      modalDetails.innerHTML = `
-  <h3>${drink.strDrink}</h3>
-  <img src="${drink.strDrinkThumb}" alt="${drink.strDrink}" style="width: 100%; border-radius: 12px; margin-bottom: 16px;">
-  <p><strong>Category:</strong> ${drink.strCategory}</p>
-  <p><strong>Type:</strong> ${drink.strAlcoholic}</p>
-  <p><strong>Glass:</strong> ${drink.strGlass}</p>
-  <p><strong>Drink ID:</strong> ${drink.idDrink}</p>
-  <p><strong>Instructions:</strong> ${drink.strInstructions}</p>
-`;
-      detailsModal.classList.remove("d-none");
+      openDetailsModal(drink, detailsButton);
     });
 
     drinklist.appendChild(card);
@@ -78,33 +234,81 @@ const displayDrinks = (drinks) => {
 const searchDrink = () => {
   const searchValue = searchInput.value.trim();
   if (searchValue === "") {
-    drinklist.innerHTML = "";
-    notFound.classList.add("d-none");
-    loadDrinks();
+    return loadDrinks();
+  }
+  const searchUrl = `https://www.thecocktaildb.com/api/json/v1/1/search.php?s=${encodeURIComponent(searchValue)}`;
+  return requestDrinks(searchUrl);
+};
+
+const runSearchNow = () => {
+  clearTimeout(searchDebounceTimer);
+  searchDrink();
+};
+
+searchInput.addEventListener("input", () => {
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(searchDrink, 350);
+});
+
+searchInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") runSearchNow();
+});
+
+searchBtn.addEventListener("click", runSearchNow);
+
+document.querySelectorAll(".search-chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    searchInput.value = chip.dataset.search;
+    runSearchNow();
+  });
+});
+
+closeModal.addEventListener("click", closeDetailsModal);
+
+detailsModal.addEventListener("click", (event) => {
+  if (event.target === detailsModal) {
+    closeDetailsModal();
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (detailsModal.classList.contains("d-none")) return;
+
+  if (event.key === "Escape") {
+    closeDetailsModal();
     return;
   }
-  fetch(
-    `https://www.thecocktaildb.com/api/json/v1/1/search.php?s=${searchValue}`,
-  )
-    .then((response) => response.json())
-    .then((data) => {
-      drinklist.innerHTML = "";
 
-      if (data.drinks) {
-        notFound.classList.add("d-none");
-        displayDrinks(data.drinks);
-      } else {
-        notFound.classList.remove("d-none");
-      }
-    });
-};
-searchInput.addEventListener("input", searchDrink);
-searchBtn.addEventListener("click", searchDrink);
+  if (event.key !== "Tab") return;
 
-const detailsModal = document.getElementById("details-modal");
-const modalDetails = document.getElementById("modal-details");
-const closeModal = document.getElementById("close-modal");
+  const focusableElements = Array.from(
+    detailsModal.querySelectorAll(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  );
+  if (focusableElements.length === 0) {
+    event.preventDefault();
+    detailsModal.focus();
+    return;
+  }
 
-closeModal.addEventListener("click", () => {
-  detailsModal.classList.add("d-none");
+  const firstElement = focusableElements[0];
+  const lastElement = focusableElements[focusableElements.length - 1];
+  if (
+    event.shiftKey &&
+    (document.activeElement === firstElement ||
+      !detailsModal.contains(document.activeElement))
+  ) {
+    event.preventDefault();
+    lastElement.focus();
+  } else if (
+    !event.shiftKey &&
+    (document.activeElement === lastElement ||
+      !detailsModal.contains(document.activeElement))
+  ) {
+    event.preventDefault();
+    firstElement.focus();
+  }
 });
+
+loadDrinks();

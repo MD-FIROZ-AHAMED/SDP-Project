@@ -12,38 +12,141 @@
   </head>
   <body>
     <header>
-      <h1>Cocktail Finder</h1>
-      <div>
-        <input type="text" id="search-input" placeholder="Search your drink" />
-        <button id="search-btn">Search</button>
+      <span class="header-orb header-orb-left" aria-hidden="true"></span>
+      <span class="header-orb header-orb-right" aria-hidden="true"></span>
+      <div class="header-layout">
+        <div class="header-copy">
+          <p class="eyebrow">🍹 THECOCKTAILDB EXPLORER</p>
+          <h1>Cocktail <span class="heading-accent">Finder</span></h1>
+          <p class="header-subtitle">
+            Find your favourite drinks, discover new flavours, and create your perfect collection.
+          </p>
+          <div class="search-bar">
+            <div class="search-input-wrap">
+              <span class="search-icon" aria-hidden="true"></span>
+              <input
+                type="text"
+                id="search-input"
+                placeholder="Search for a cocktail..."
+                aria-label="Search for a cocktail"
+              />
+              <button id="search-btn" type="button">
+                <span class="button-search-icon" aria-hidden="true"></span>
+                <span>Search</span>
+              </button>
+            </div>
+          </div>
+          <div class="popular-searches" aria-label="Popular searches">
+            <span>Popular:</span>
+            <button class="search-chip" type="button" data-search="Margarita">
+              Margarita
+            </button>
+            <button class="search-chip" type="button" data-search="Mojito">
+              Mojito
+            </button>
+            <button class="search-chip" type="button" data-search="Martini">
+              Martini
+            </button>
+            <button class="search-chip" type="button" data-search="Lemonade">
+              Lemonade
+            </button>
+          </div>
+        </div>
+        <div class="header-visual">
+          <img
+            id="header-drink-image"
+            src="https://www.thecocktaildb.com/images/media/drink/5noda61589575158.jpg"
+            alt="Margarita cocktail"
+          />
+          <span class="recipe-badge">600+ recipes</span>
+        </div>
       </div>
     </header>
 
     <main>
-      <section id="drink-list" class="drink-list">
-        <!-- Drink cards will appear here -->
-      </section>
-      <p id="not-found" class="d-none">Drink Not Found</p>
-
-      <section id="drinks-group-container" class="drinks-group-container">
-        <h2>Drinks Groups</h2>
-
-        <h3>Drink Count: <span id="drink-count">0</span></h3>
-
-        <div id="drinks-list">
-          <!-- Added drinks will appear here -->
+      <div class="results-section">
+        <div class="results-heading">
+          <div>
+            <p class="section-kicker">Explore cocktails</p>
+            <h2>Popular Drinks</h2>
+          </div>
         </div>
+        <section id="drink-list" class="drink-list">
+          <!-- Drink cards will appear here -->
+        </section>
+        <p id="not-found" class="d-none" role="status" aria-live="polite">
+          Drink Not Found
+        </p>
+        <p id="api-error" class="api-error d-none" role="alert"></p>
+      </div>
+      <section id="drinks-group-container" class="drinks-group-container">
+        <div class="cart-header">
+          <div class="cart-header-info">
+            <h2>Drinks Group</h2>
+            <p class="cart-subtitle" id="cart-subtitle">
+              Total Drinks:
+              <span
+                class="cart-count"
+                id="drink-count"
+                aria-label="Selected drink count"
+                >0</span
+              >
+              <span>/ 7</span>
+            </p>
+            <div
+              class="cart-progress"
+              role="progressbar"
+              aria-label="Drinks group capacity"
+              aria-valuemin="0"
+              aria-valuemax="7"
+              aria-valuenow="0"
+            >
+              <span id="cart-progress-fill"></span>
+            </div>
+          </div>
+        </div>
+
+        <div
+          id="cart-column-header"
+          class="cart-column-header d-none"
+          aria-hidden="true"
+        >
+          <span>#</span>
+          <span>Item</span>
+          <span>Quantity</span>
+        </div>
+
+        <div id="drinks-list" class="cart-items">
+          <div class="cart-empty">
+            <span aria-hidden="true">+</span>
+            <p>No drinks added yet</p>
+          </div>
+        </div>
+        <button id="clear-group" class="clear-group-btn" type="button" disabled>
+          Clear group
+        </button>
       </section>
     </main>
 
-    <div id="details-modal" class="modal-container d-none">
-  <div class="modal-content">
-    <button id="close-modal">Close</button>
-    <div id="modal-details"></div>
-  </div>
-</div>
+    <div
+      id="details-modal"
+      class="modal-container d-none"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title"
+      aria-hidden="true"
+      tabindex="-1"
+    >
+      <div class="modal-content" tabindex="-1">
+        <button id="close-modal" type="button">Close</button>
+        <div id="modal-details"></div>
+      </div>
+    </div>
 
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
     <script src="script.js"></script>
+    <script src="design.js"></script>
+
   </body>
 </html>
