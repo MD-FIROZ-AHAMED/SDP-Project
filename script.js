@@ -105,40 +105,174 @@ const closeDetailsModal = () => {
   previouslyFocusedElement = null;
 };
 
-const displayGroup = () => {
-  const counts = {};
-  groupDrinks.forEach((drink) => {
-    if (!counts[drink.name]) {
-      counts[drink.name] = { quantity: 0, image: drink.image };
+const createCartItem = (name, image) => {
+  const item = document.createElement("div");
+  item.className = "cart-item";
+  item.dataset.drink = name;
+
+  const itemName = document.createElement("div");
+  itemName.className = "cart-item-name";
+
+  const number = document.createElement("span");
+  number.className = "cart-item-number";
+
+  const thumbnail = document.createElement("img");
+  thumbnail.className = "cart-item-thumb";
+  thumbnail.src = image;
+  thumbnail.alt = name;
+
+  const label = document.createElement("span");
+  label.textContent = name;
+  itemName.append(number, thumbnail, label);
+
+  const actions = document.createElement("div");
+  actions.className = "cart-item-actions";
+
+  const quantity = document.createElement("span");
+  quantity.className = "cart-quantity";
+  quantity.textContent = "×1";
+
+  const removeButton = document.createElement("button");
+  removeButton.className = "remove-drink";
+  removeButton.type = "button";
+  removeButton.setAttribute("aria-label", `Remove ${name}`);
+  removeButton.title = "Remove";
+  removeButton.textContent = "×";
+  actions.append(quantity, removeButton);
+
+  item.append(itemName, actions);
+  return item;
+};
+
+const showEmptyCart = () => {
+  if (drinksList.querySelector(".cart-empty")) return;
+
+  const emptyState = document.createElement("div");
+  emptyState.className = "cart-empty";
+  const icon = document.createElement("span");
+  icon.setAttribute("aria-hidden", "true");
+  icon.textContent = "+";
+  const message = document.createElement("p");
+  message.textContent = "No drinks added yet";
+  emptyState.append(icon, message);
+  drinksList.appendChild(emptyState);
+};
+
+const animateCartItemEntry = (item) => {
+  item.classList.add("cart-item-enter");
+  const finishEntry = (event) => {
+    if (
+      event.target !== item ||
+      (event.type === "animationend" &&
+        event.animationName !== "cart-item-enter")
+    ) {
+      return;
     }
-    counts[drink.name].quantity += 1;
+    item.removeEventListener("animationend", finishEntry);
+    item.removeEventListener("animationcancel", finishEntry);
+    item.classList.remove("cart-item-enter");
+  };
+  item.addEventListener("animationend", finishEntry);
+  item.addEventListener("animationcancel", finishEntry);
+};
+
+const displayGroup = (change = {}) => {
+  const counts = new Map();
+  groupDrinks.forEach((drink) => {
+    if (!counts.has(drink.name)) {
+      counts.set(drink.name, { quantity: 0, image: drink.image });
+    }
+    counts.get(drink.name).quantity += 1;
   });
 
-  if (groupDrinks.length === 0) {
-    drinksList.innerHTML = `
-      <div class="cart-empty">
-        <span aria-hidden="true">+</span>
-        <p>No drinks added yet</p>
-      </div>
-    `;
+  const existingItems = Array.from(drinksList.querySelectorAll(".cart-item"));
+  const itemsByName = new Map(
+    existingItems.map((item) => [item.dataset.drink, item]),
+  );
+
+  if (change.clear) {
+    existingItems.forEach((item) => item.remove());
+    showEmptyCart();
   } else {
-    drinksList.innerHTML = Object.entries(counts)
-      .map(
-        ([name, drink], index) => `
-          <div class="cart-item" data-drink="${escapeHtml(name)}">
-            <div class="cart-item-name">
-              <span class="cart-item-number">${index + 1}</span>
-              <img class="cart-item-thumb" src="${escapeHtml(drink.image)}" alt="${escapeHtml(name)}">
-              <span>${escapeHtml(name)}</span>
-            </div>
-            <div class="cart-item-actions">
-              <span class="cart-quantity">×${drink.quantity}</span>
-              <button class="remove-drink" type="button" aria-label="Remove ${escapeHtml(name)}" title="Remove">×</button>
-            </div>
-          </div>
-        `,
-      )
-      .join("");
+    let index = 0;
+    counts.forEach((drink, name) => {
+      let item = itemsByName.get(name);
+      if (!item) {
+        item = createCartItem(name, drink.image);
+        drinksList.appendChild(item);
+        animateCartItemEntry(item);
+      } else {
+        item.classList.remove("cart-item-exit");
+      }
+
+      const quantity = item.querySelector(".cart-quantity");
+      const quantityText = `×${drink.quantity}`;
+      if (quantity.textContent !== quantityText) {
+        quantity.textContent = quantityText;
+        if (change.addedName === name) {
+          quantity.classList.remove("cart-quantity-pulse");
+          void quantity.offsetWidth;
+          quantity.classList.add("cart-quantity-pulse");
+          quantity.addEventListener(
+            "animationend",
+            () => quantity.classList.remove("cart-quantity-pulse"),
+            { once: true },
+          );
+        }
+      }
+      item.querySelector(".cart-item-number").textContent = String(index + 1);
+      index += 1;
+    });
+
+    let hasExitingItem = false;
+    existingItems.forEach((item) => {
+      const name = item.dataset.drink;
+      if (counts.has(name)) return;
+
+      if (
+        change.animateRemoval &&
+        change.removedName === name &&
+        !item.classList.contains("cart-item-exit")
+      ) {
+        const finishExit = (event) => {
+          if (
+            event.target !== item ||
+            (event.type === "animationend" &&
+              event.animationName !== "cart-item-exit")
+          ) {
+            return;
+          }
+          item.removeEventListener("animationend", finishExit);
+          item.removeEventListener("animationcancel", finishExit);
+          if (
+            event.type !== "animationend" ||
+            groupDrinks.some((drink) => drink.name === name)
+          ) {
+            return;
+          }
+          item.remove();
+          displayGroup();
+        };
+        item.addEventListener("animationend", finishExit);
+        item.addEventListener("animationcancel", finishExit);
+        item.classList.remove("cart-item-enter");
+        item.classList.add("cart-item-exit");
+      } else if (!item.classList.contains("cart-item-exit")) {
+        item.remove();
+      }
+
+      if (item.classList.contains("cart-item-exit")) {
+        hasExitingItem = true;
+      }
+    });
+
+    if (groupDrinks.length === 0 && hasExitingItem) {
+      drinksList.querySelector(".cart-empty")?.remove();
+    } else if (groupDrinks.length === 0) {
+      showEmptyCart();
+    } else {
+      drinksList.querySelector(".cart-empty")?.remove();
+    }
   }
 
   drinkCount.innerText = groupDrinks.length;
@@ -165,12 +299,12 @@ drinksList.addEventListener("click", (event) => {
   if (index !== -1) {
     groupDrinks.splice(index, 1);
   }
-  displayGroup();
+  displayGroup({ removedName: drinkName, animateRemoval: index !== -1 });
 });
 
 clearGroupBtn.addEventListener("click", () => {
   groupDrinks.length = 0;
-  displayGroup();
+  displayGroup({ clear: true });
 });
 
 const showToast = (message) => {
@@ -216,7 +350,7 @@ const displayDrinks = (drinks) => {
           name: drink.strDrink,
           image: drink.strDrinkThumb,
         });
-        displayGroup();
+        displayGroup({ addedName: drink.strDrink });
         showToast(`${drink.strDrink} added to group`);
       }
     });

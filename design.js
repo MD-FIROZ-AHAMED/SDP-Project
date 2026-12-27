@@ -38,11 +38,6 @@ observeAddedItems(
   "drink-card-enter",
   true,
 );
-observeAddedItems(
-  document.getElementById("drinks-list"),
-  ".cart-item",
-  "cart-item-enter",
-);
 
 const designDetailsModal = document.getElementById("details-modal");
 
